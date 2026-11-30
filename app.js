@@ -362,6 +362,7 @@ async function dashboard() {
   $("#view").innerHTML =
     `<div class="heading-actions">${heading("YOUR OVERVIEW", `${hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"}, ${esc(me.user.name.split(" ")[0])}.`, "Here’s where you stand. Make your next contribution count.")}<a class="button" href="#tasks">Explore tasks ${icon("arrow")}</a></div>${activationNotice()}
   <div class="overview-metrics"><section class="balance-feature"><div class="row"><span>Available balance</span>${icon("wallet")}</div><strong class="balance-amount">${money(wallet.balance)}</strong><div class="balance-foot"><span>${esc(me.user.plan.toUpperCase())} membership</span><a href="#wallet">Open wallet ${icon("arrow")}</a></div></section>${stat("Total task rewards", money(wallet.earned), "All approved task credits", icon("tasks"))}${stat("Awaiting review", pending, "From your latest 200 submissions", icon("reviews"))}${stat("Withdrawal holds", money(wallet.held), "Pending and approved requests", icon("bank"))}</div>
+  ${me.user.active && me.user.verified && me.user.plan === "pro" ? `<section class="panel glass" style="margin:18px 0;padding:22px;display:flex;gap:18px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><span class="eyebrow">UNLOCK MORE WITH TUNEVA</span><h2 style="margin:6px 0">Upgrade to Max</h2><p class="subtle" style="margin:0">Pay a one-time ₦6,000 upgrade fee and unlock Max membership features.</p></div><button class="button" id="upgrade-max" ${!config.paymentReady ? "disabled" : ""}>Upgrade to Max · ₦6,000 ${icon("arrow")}</button></section>` : ""}
   <div class="workspace-grid"><div class="primary-column"><section class="panel glass chart-panel"><div class="section-title"><div><span class="eyebrow">YOUR PROGRESS</span><h2>Rewards credited</h2></div><span class="period-label">Last 7 days</span></div>${weekChart(wallet.recentRewards, "Rewards")}</section><section><div class="section-title"><div><span class="eyebrow">MAKE YOUR NEXT MOVE</span><h2>Available for you <span class="count-chip">${available.length}</span></h2></div><a class="text-link" href="#tasks">All tasks ${icon("arrow")}</a></div><div class="task-grid">${available.slice(0, 2).map(taskCard).join("") || '<div class="empty panel glass">You’re all caught up. New funded tasks will appear here when published.</div>'}</div></section></div>
   <aside class="secondary-column"><section class="membership-card"><span class="eyebrow">YOUR MEMBERSHIP</span><div class="row"><h2>TUNEVA ${esc(me.user.plan.toUpperCase())}</h2>${icon("tasks")}</div><p>Choose from quizzes, language contributions, music and video tasks.</p><a href="#account" class="text-link">Membership details ${icon("arrow")}</a></section><section class="bank-preview panel glass">${bankPreview(wallet.bank)}<a href="#wallet" class="button secondary small">${wallet.bank ? "Manage bank account" : "Add bank account"} ${icon("arrow")}</a></section><section class="panel glass"><div class="section-title"><h3>Recent activity</h3><a href="#activity" class="text-link">View all</a></div>${
     activity
@@ -374,6 +375,7 @@ async function dashboard() {
     '<p class="subtle">Complete your first task to start your activity history.</p>'
   }</section></aside></div>`;
   bindTasks();
+  if ($("#upgrade-max")) $("#upgrade-max").onclick = beginMaxUpgrade;
 }
 async function taskList() {
   const tasks = await api("/tasks");
@@ -630,8 +632,17 @@ function goToSquad(checkout) {
 const checkedPaymentReturns = new Set();
 async function verifyPayment(ref) {
   await api("/payments/" + encodeURIComponent(ref) + "/verify", {});
-  toast("Payment verified. Your plan is active.");
+  me = await api("/me");
+  toast(me.user.plan === "max" ? "Payment confirmed. Your account is now Max." : "Payment verified. Your plan is active.");
   await render();
+}
+async function beginMaxUpgrade() {
+  try {
+    const checkout = await api("/payments/max-upgrade/create", {});
+    goToSquad(checkout);
+  } catch (error) {
+    toast(error.message || "Could not start the Max upgrade. Please try again.");
+  }
 }
 async function accountPage() {
   const returnRef = new URL(location.href).searchParams.get("payment_ref");
@@ -651,12 +662,15 @@ async function accountPage() {
         "",
         clean.pathname + clean.search + clean.hash,
       );
-      toast("Payment verified. Your plan is active.");
+      toast(me.user.plan === "max" ? "Payment confirmed. Your account is now Max." : "Payment verified. Your plan is active.");
     } catch (error) {
       toast(error.message + " Use Check existing payment if you have paid.");
     }
   }
   const pending = await api("/payments/pending");
+  const pendingUpgrade = me.user.active && me.user.plan === "pro"
+    ? await api("/payments/max-upgrade/pending")
+    : null;
   $("#view").innerHTML =
     heading(
       "MAKE YOURSELF AT HOME",
@@ -667,7 +681,7 @@ async function accountPage() {
         ? "Manage your plan and account access."
         : "Verify your email and complete your plan payment to unlock your workspace.",
     ) +
-    `<div class="wallet-grid"><section class="panel glass"><div class="row"><h2>${esc(me.user.name)}</h2><span class="avatar">${esc(initials(me.user.name))}</span></div><p class="subtle">${esc(me.user.email)}<br>${esc(me.user.phone)}</p><div class="mini-item"><strong>Email verification</strong>${badge(me.user.verified ? "approved" : "pending")}</div><div class="mini-item"><strong>${esc(config.plans[me.user.plan].name)}</strong>${badge(me.user.active ? "active" : "pending")}</div>${!me.user.verified ? '<button class="button secondary full" id="resend">Resend verification email</button>' : ""}<div class="actions dialog-footer"><button class="button secondary small" id="change-password">Change password</button><button class="button secondary small" id="logout-others">Sign out other devices</button><button class="button secondary small" id="logout">Sign out</button></div></section><section class="panel glass"><span class="eyebrow">YOUR MEMBERSHIP</span><h2>${esc(config.plans[me.user.plan].name)}</h2><p class="plan-price">${money(config.plans[me.user.plan].price)} <small>activation</small></p><p class="subtle">${me.user.active ? "Your membership payment is confirmed. Complete email verification to access tasks if you have not already done so." : "Activate your membership to begin eligible tasks. Payment activates access; task rewards depend on available work and successful completion."}</p>${me.user.active ? (me.user.verified ? '<a class="button" href="#tasks">Explore tasks <span class="arrow" aria-hidden="true"></span></a>' : '<p class="notice">Payment confirmed. Verify your email to unlock your workspace.</p>') : config.demo ? '<button class="button" id="demo-activate">Activate demo plan</button>' : `<button class="button" id="pay" ${!me.user.verified || !config.paymentReady ? "disabled" : ""}>${pending ? "Continue payment" : "Pay with Squad"} <span class="arrow" aria-hidden="true"></span></button>${!config.paymentReady ? '<p class="fine">Payments are not available yet. Please check back.</p>' : ""}`}<p class="error" id="payment-message" role="status"></p>${pending ? `<p class="fine">Payment reference: ${esc(pending.reference)}</p><button id="check-payment" class="button secondary small">Check existing payment</button>${(pending.earlierReferences || []).map((ref) => `<p class="fine">Earlier reference: ${esc(ref)}</p><button type="button" class="button secondary small" data-earlier-payment="${esc(ref)}">Check earlier payment</button>`).join("")}` : ""}</section></div>`;
+    `<div class="wallet-grid"><section class="panel glass"><div class="row"><h2>${esc(me.user.name)}</h2><span class="avatar">${esc(initials(me.user.name))}</span></div><p class="subtle">${esc(me.user.email)}<br>${esc(me.user.phone)}</p><div class="mini-item"><strong>Email verification</strong>${badge(me.user.verified ? "approved" : "pending")}</div><div class="mini-item"><strong>${esc(config.plans[me.user.plan].name)}</strong>${badge(me.user.active ? "active" : "pending")}</div>${!me.user.verified ? '<button class="button secondary full" id="resend">Resend verification email</button>' : ""}<div class="actions dialog-footer"><button class="button secondary small" id="change-password">Change password</button><button class="button secondary small" id="logout-others">Sign out other devices</button><button class="button secondary small" id="logout">Sign out</button></div></section><section class="panel glass"><span class="eyebrow">YOUR MEMBERSHIP</span><h2>${esc(config.plans[me.user.plan].name)}</h2><p class="plan-price">${money(config.plans[me.user.plan].price)} <small>activation</small></p><p class="subtle">${me.user.active ? "Your membership payment is confirmed. Complete email verification to access tasks if you have not already done so." : "Activate your membership to begin eligible tasks. Payment activates access; task rewards depend on available work and successful completion."}</p>${me.user.active ? (me.user.verified ? '<a class="button" href="#tasks">Explore tasks <span class="arrow" aria-hidden="true"></span></a>' : '<p class="notice">Payment confirmed. Verify your email to unlock your workspace.</p>') : config.demo ? '<button class="button" id="demo-activate">Activate demo plan</button>' : `<button class="button" id="pay" ${!me.user.verified || !config.paymentReady ? "disabled" : ""}>${pending ? "Continue payment" : "Pay with Squad"} <span class="arrow" aria-hidden="true"></span></button>${!config.paymentReady ? '<p class="fine">Payments are not available yet. Please check back.</p>' : ""}`}${me.user.active && me.user.verified && me.user.plan === "pro" ? `<div class="upgrade-panel" style="margin-top:22px;padding-top:18px;border-top:1px solid var(--line)"><span class="eyebrow">AVAILABLE UPGRADE</span><h3>Upgrade to Max</h3><p class="subtle">One-time upgrade fee: <strong>₦6,000</strong>. Your account automatically becomes Max after Squad confirms payment.</p><button class="button full" id="upgrade-max-account" ${!config.paymentReady ? "disabled" : ""}>${pendingUpgrade ? "Continue Max upgrade payment" : "Upgrade to Max · ₦6,000"}</button>${pendingUpgrade ? `<p class="fine">Pending reference: ${esc(pendingUpgrade.reference)}</p><button id="check-upgrade-payment" class="button secondary small">Check existing upgrade payment</button>` : ""}${!config.paymentReady ? '<p class="fine">Squad payments are temporarily unavailable.</p>' : ""}</div>` : ""}<p class="error" id="payment-message" role="status"></p>${pending ? `<p class="fine">Payment reference: ${esc(pending.reference)}</p><button id="check-payment" class="button secondary small">Check existing payment</button>${(pending.earlierReferences || []).map((ref) => `<p class="fine">Earlier reference: ${esc(ref)}</p><button type="button" class="button secondary small" data-earlier-payment="${esc(ref)}">Check earlier payment</button>`).join("")}` : ""}</section></div>`;
   $("#change-password").onclick = () => {
     openModal(
       "Change your password",
@@ -718,6 +732,16 @@ async function accountPage() {
     $("#demo-activate").onclick = async () => {
       await api("/demo/activate", {});
       await render();
+    };
+  if ($("#upgrade-max-account"))
+    $("#upgrade-max-account").onclick = beginMaxUpgrade;
+  if ($("#check-upgrade-payment"))
+    $("#check-upgrade-payment").onclick = async () => {
+      try {
+        await verifyPayment(pendingUpgrade.reference);
+      } catch (error) {
+        $("#payment-message").textContent = error.message;
+      }
     };
   if ($("#check-payment"))
     $("#check-payment").onclick = async () => {
