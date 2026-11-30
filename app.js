@@ -339,6 +339,25 @@ function taskCard(t) {
 function bindTasks() {
   for (const b of $$(".task-open")) b.onclick = () => startTask(b.dataset.id);
 }
+function referralCardMarkup() {
+  if (!me?.user?.active || !me?.user?.verified || !me?.referral?.code) return "";
+  const publicOrigin = (window.TUNEVA_PUBLIC_ORIGIN || window.location.origin).replace(/\/+$/, "");
+  const link = `${publicOrigin}/signup?ref=${encodeURIComponent(me.referral.code)}`;
+  return `<section class="panel glass" style="margin-top:22px;padding:22px"><div class="section-title"><div><span class="eyebrow">INVITE &amp; EARN</span><h2>Your referral link</h2></div></div><p class="subtle">Share this link. When someone joins and activates a plan, you earn <strong>50%</strong> of their activation fee.</p><div class="mini-item" style="word-break:break-all"><strong id="referral-link-text">${esc(link)}</strong></div><div class="actions" style="margin-top:12px"><button class="button secondary small" id="copy-ref">Copy link</button></div><div class="mini-item" style="margin-top:16px"><strong>People referred</strong> ${me.referral.count || 0}</div><div class="mini-item"><strong>Commission earned</strong> ${money(me.referral.earned || 0)}</div></section>`;
+}
+function bindReferralCard() {
+  const button = $("#copy-ref");
+  if (!button) return;
+  const link = $("#referral-link-text")?.textContent || "";
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      toast("Referral link copied");
+    } catch {
+      toast("Copy failed. Select and copy the link manually.");
+    }
+  };
+}
 async function dashboard() {
   const [tasks, activity, wallet] = await Promise.all([
     api("/tasks"),
@@ -373,8 +392,9 @@ async function dashboard() {
       )
       .join("") ||
     '<p class="subtle">Complete your first task to start your activity history.</p>'
-  }</section></aside></div>`;
+  }</section></aside></div>${referralCardMarkup()}`;
   bindTasks();
+  bindReferralCard();
   if ($("#upgrade-max")) $("#upgrade-max").onclick = beginMaxUpgrade;
 }
 async function taskList() {
@@ -806,37 +826,7 @@ async function accountPage() {
       }
     };
 
-  // Referral section – show for members once they have a code
-  const refCode = me?.referral?.code || null;
-  if (refCode) {
-    const link = `https://tunevaconnect.top/app.html#signup?ref=${refCode}`;
-    const refCard = document.createElement("section");
-    refCard.className = "panel glass";
-    refCard.style.marginTop = "20px";
-    refCard.innerHTML = `
-      <div class="section-title"><div><span class="eyebrow">INVITE & EARN</span><h2>Your referral link</h2></div></div>
-      <p class="subtle">Share this link. When someone joins and activates a plan, you earn <strong>50%</strong> of their activation fee.</p>
-      <div class="mini-item" style="word-break:break-all"><strong>${esc(link)}</strong></div>
-      <div class="actions" style="margin-top:12px">
-        <button class="button secondary small" id="copy-ref">Copy link</button>
-      </div>
-      <div class="mini-item" style="margin-top:16px"><strong>People referred</strong> ${me.referral?.count || 0}</div>
-      <div class="mini-item"><strong>Commission earned</strong> ${money(me.referral?.earned || 0)}</div>
-    `;
-    const view = $("#view");
-    if (view) view.appendChild(refCard);
-    const copyBtn = $("#copy-ref");
-    if (copyBtn) {
-      copyBtn.onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(link);
-          toast("Referral link copied");
-        } catch {
-          toast("Copy failed. Select and copy the link manually.");
-        }
-      };
-    }
-  }
+
 }
 async function authPage(mode, detail) {
   const signup = mode === "signup",
@@ -889,16 +879,15 @@ ${status()}<button type="submit" class="button">${signup ? 'Create account <span
     let referral_code = null;
     if (signup) {
       try {
-        // Referral URLs use the app hash route (#signup?ref=CODE), so
-        // location.search alone does not contain the referral query.
+        // Support clean /signup?ref=NAME links and legacy hash-based links.
         const hashQuery = location.hash.includes("?")
           ? location.hash.slice(location.hash.indexOf("?") + 1)
           : "";
-        const params = new URLSearchParams(hashQuery || location.search);
-        referral_code =
-          params.get("ref") || localStorage.getItem("tuneva_ref") || null;
-        if (params.get("ref"))
-          localStorage.setItem("tuneva_ref", params.get("ref"));
+        const params = new URLSearchParams(location.search);
+        const hashParams = new URLSearchParams(hashQuery);
+        const referralParam = params.get("ref") || hashParams.get("ref");
+        referral_code = referralParam || localStorage.getItem("tuneva_ref") || null;
+        if (referralParam) localStorage.setItem("tuneva_ref", referralParam);
       } catch {}
     }
     const result = await api("/auth/" + mode, {
@@ -917,6 +906,11 @@ ${status()}<button type="submit" class="button">${signup ? 'Create account <span
     }
     if (signup && !result.emailSent && !config.demo)
       toast("Account created. Open Account to resend your verification email.");
+    if (signup) {
+      localStorage.removeItem("tuneva_ref");
+      window.location.replace("/app.html#dashboard");
+      return;
+    }
     location.hash = "dashboard";
   });
 }
@@ -1591,7 +1585,8 @@ function createTaskModal() {
 async function render() {
   const version = ++routeVersion;
   closeModal();
-  const hashRoute = (location.hash.slice(1) || "dashboard").split("?", 1)[0];
+  const defaultRoute = location.pathname.replace(/\/+$/, "") === "/signup" ? "signup" : "dashboard";
+  const hashRoute = (location.hash.slice(1) || defaultRoute).split("?", 1)[0];
   let [page, detail] = hashRoute.split("/");
   try {
     if (["login", "signup", "forgot", "reset", "verify"].includes(page)) {
