@@ -1227,8 +1227,7 @@ async function adminPage(section = "overview") {
                 <select name="audience" id="broadcast-audience">
                   <option value="all">All registered members</option>
                   <option value="active">Active & verified members only</option>
-                  <option value="verified">All verified members</option>
-                  <option value="unverified">Unverified members only</option>
+                  <option value="verified">Verified members who have not activated (Inactive & verified)</option>
                   <option value="custom">Custom email list</option>
                 </select>
               </label>
