@@ -1228,6 +1228,7 @@ async function adminPage(section = "overview") {
                   <option value="all">All registered members</option>
                   <option value="active">Active & verified members only</option>
                   <option value="verified">Verified members who have not activated (Inactive & verified)</option>
+                  <option value="unverified">Unverified members (email not verified)</option>
                   <option value="custom">Custom email list</option>
                 </select>
               </label>
@@ -1556,7 +1557,7 @@ function createTaskModal() {
     if (data.type === "music") {
       const file = music_file;
       if (!(file instanceof File) || !file.size) throw new Error("Choose an MP3 file to upload.");
-      if (!/\\.mp3$/i.test(file.name) || (file.type && !["audio/mpeg", "audio/mp3", "application/octet-stream"].includes(file.type)))
+      if (!/\.mp3$/i.test(file.name) || (file.type && !["audio/mpeg", "audio/mp3", "application/octet-stream"].includes(file.type)))
         throw new Error("Choose a valid MP3 audio file.");
       if (file.size > 50 * 1024 * 1024) throw new Error("MP3 files must be 50 MB or smaller.");
       const upload = await api("/admin/music-upload-url", {
