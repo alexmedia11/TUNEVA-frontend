@@ -1270,18 +1270,18 @@ async function adminPage(section = "overview") {
               history.length === 0
                 ? '<p class="subtle">No broadcasts have been sent yet.</p>'
                 : table(
-                    ["When", "Subject", "Audience", "Result"],
+                    ["When", "Subject", "Status", "Progress"],
                     history.map((h) => [
                       date(h.created),
                       esc(h.subject),
-                      esc(h.audience),
-                      `${h.accepted} sent · ${h.failed} failed`,
+                      esc(h.status || "—"),
+                      `${h.accepted || 0} sent · ${h.failed || 0} failed · ${h.pending || 0} pending / ${h.total || 0}`,
                     ]),
                   )
             }
           </section>
           <section class="panel glass">
-            <p class="fine">Broadcasts are rate-limited and sent sequentially. Very large lists may take several minutes. Always test with a small custom list first.</p>
+            <p class="fine">Each campaign has a unique ID. Recipients already marked sent are never emailed again for that campaign. Use Retry only for failed addresses.</p>
           </section>
         </aside>
       </div>
@@ -1368,41 +1368,69 @@ async function adminPage(section = "overview") {
       }
 
       btn.disabled = true;
-      btn.textContent = "Sending…";
+      btn.textContent = "Starting…";
       status.innerHTML =
-        '<p class="notice">Sending messages. This may take a moment…</p>';
+        '<p class="notice">Creating campaign… Do not click Send again.</p>';
 
       try {
-        const result = await api("/admin/broadcast", {
+        const created = await api("/admin/broadcast", {
           audience,
           subject,
           body,
           emails,
           attachment: broadcastImage,
         });
-        let extra = "";
-        if (result.failed > 0 && result.lastError) {
-          const r = result.lastError;
-          if (r.reason === "configuration_missing") {
-            extra =
-              " Reason: BREVO_API_KEY or EMAIL_FROM is missing on the server.";
-          } else if (r.reason === "provider_rejected") {
-            extra = ` Reason: Brevo rejected the message (HTTP ${r.status || "?"} · ${r.code || "unknown"}). Check sender verification and credits in Brevo.`;
-          } else if (r.reason === "network_or_timeout") {
-            extra = " Reason: Network error or timeout reaching Brevo.";
-          } else {
-            extra = ` Reason: ${r.reason || "unknown"}`;
+        const campaignId = created.id;
+        if (!campaignId) throw new Error("Campaign was not created.");
+        status.innerHTML = `<p class="notice">Campaign started (${esc(campaignId.slice(0, 8))}…). Sending in the background.</p>`;
+        btn.textContent = "Sending…";
+
+        // Poll status — never create a second campaign on timeout
+        const poll = async () => {
+          const st = await api("/admin/broadcast/" + encodeURIComponent(campaignId));
+          status.innerHTML = `<p class="notice">Status: <strong>${esc(st.status)}</strong> · ${st.accepted || 0} sent · ${st.failed || 0} failed · ${st.pending || 0} pending / ${st.total || 0}</p>`;
+          if (st.pending > 0 || st.status === "queued" || st.status === "sending") {
+            setTimeout(async () => {
+              try {
+                await poll();
+              } catch (err) {
+                status.innerHTML += `<p class="fine">Progress check paused: ${esc(err.message)}. Refresh Broadcast to see final status. Do not click Send again for this campaign.</p>`;
+                btn.disabled = false;
+                btn.textContent = "Send broadcast";
+              }
+            }, 2000);
+            return;
           }
-        }
-        status.innerHTML = `<p class="notice ${result.failed === 0 ? "success" : "error"}">Broadcast finished. ${result.accepted} accepted, ${result.failed} failed out of ${result.total}.${extra}</p>`;
-        toast(
-          `Broadcast finished · ${result.accepted} sent, ${result.failed} failed`,
-        );
-        setTimeout(() => adminPage("broadcast"), 1500);
+          const ok = (st.failed || 0) === 0;
+          status.innerHTML = `<p class="notice ${ok ? "success" : "error"}">Campaign ${esc(st.status)}. ${st.accepted || 0} sent, ${st.failed || 0} failed out of ${st.total || 0}.${st.failures?.length ? " Failed: " + st.failures.map(esc).join(", ") : ""}</p>`;
+          if ((st.failed || 0) > 0) {
+            status.innerHTML += `<p class="fine"><button type="button" class="button secondary small" id="retry-failed">Retry failed only</button></p>`;
+            const retryBtn = $("#retry-failed");
+            if (retryBtn) {
+              retryBtn.onclick = async () => {
+                retryBtn.disabled = true;
+                try {
+                  await api("/admin/broadcast/" + encodeURIComponent(campaignId) + "/retry", {});
+                  toast("Retrying failed recipients only");
+                  btn.disabled = true;
+                  btn.textContent = "Sending…";
+                  await poll();
+                } catch (err) {
+                  toast(err.message);
+                  retryBtn.disabled = false;
+                }
+              };
+            }
+          }
+          toast(`Broadcast ${st.status} · ${st.accepted || 0} sent, ${st.failed || 0} failed`);
+          btn.disabled = false;
+          btn.textContent = "Send broadcast";
+          setTimeout(() => adminPage("broadcast"), 2500);
+        };
+        await poll();
       } catch (err) {
-        status.innerHTML = `<p class="notice error">${esc(err.message)}</p>`;
+        status.innerHTML = `<p class="notice error">${esc(err.message)}</p><p class="fine">If a campaign was already created, open Broadcast history and check status. Do not click Send again for the same message.</p>`;
         toast(err.message);
-      } finally {
         btn.disabled = false;
         btn.textContent = "Send broadcast";
       }
