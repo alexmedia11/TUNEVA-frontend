@@ -27,7 +27,6 @@ const naira = (value) => Math.round(Number(value) * 100);
 const kinds = {
   quiz: { name: "Answer a Quiz", icon: "✳︎", color: "lilac" },
   language: { name: "Teach Your Language", icon: "Aa", color: "peach" },
-  music: { name: "Listen to Music", icon: "♫", color: "mint" },
   video: { name: "Watch a Video", icon: "▷", color: "lilac" },
 };
 let config = {},
@@ -242,6 +241,7 @@ function shell(page, detail) {
   let links = [
     ["dashboard", "dashboard", "Overview"],
     ["tasks", "tasks", "Explore tasks"],
+    ["spin", "tasks", "Spin & Win"],
     ["wallet", "wallet", "Wallet"],
     ["activity", "activity", "Activity"],
     ["account", "account", "Account"],
@@ -383,7 +383,7 @@ async function dashboard() {
   <div class="overview-metrics"><section class="balance-feature"><div class="row"><span>Available balance</span>${icon("wallet")}</div><strong class="balance-amount">${money(wallet.balance)}</strong><div class="balance-foot"><span>${esc(me.user.plan.toUpperCase())} membership</span><a href="#wallet">Open wallet ${icon("arrow")}</a></div></section>${stat("Total task rewards", money(wallet.earned), "All approved task credits", icon("tasks"))}${stat("Awaiting review", pending, "From your latest 200 submissions", icon("reviews"))}${stat("Withdrawal holds", money(wallet.held), "Pending and approved requests", icon("bank"))}</div>
   ${me.user.active && me.user.verified && me.user.plan === "pro" ? `<section class="panel glass" style="margin:18px 0;padding:22px;display:flex;gap:18px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><span class="eyebrow">UNLOCK MORE WITH TUNEVA</span><h2 style="margin:6px 0">Upgrade to Max</h2><p class="subtle" style="margin:0">Pay a one-time ₦6,000 upgrade fee and unlock Max membership features.</p></div><button class="button" id="upgrade-max" ${!config.paymentReady ? "disabled" : ""}>Upgrade to Max · ₦6,000 ${icon("arrow")}</button></section>` : ""}
   <div class="workspace-grid"><div class="primary-column"><section class="panel glass chart-panel"><div class="section-title"><div><span class="eyebrow">YOUR PROGRESS</span><h2>Rewards credited</h2></div><span class="period-label">Last 7 days</span></div>${weekChart(wallet.recentRewards, "Rewards")}</section><section><div class="section-title"><div><span class="eyebrow">MAKE YOUR NEXT MOVE</span><h2>Available for you <span class="count-chip">${available.length}</span></h2></div><a class="text-link" href="#tasks">All tasks ${icon("arrow")}</a></div><div class="task-grid">${available.slice(0, 2).map(taskCard).join("") || '<div class="empty panel glass">You’re all caught up. New funded tasks will appear here when published.</div>'}</div></section></div>
-  <aside class="secondary-column"><section class="membership-card"><span class="eyebrow">YOUR MEMBERSHIP</span><div class="row"><h2>TUNEVA ${esc(me.user.plan.toUpperCase())}</h2>${icon("tasks")}</div><p>Choose from quizzes, language contributions, music and video tasks.</p><a href="#account" class="text-link">Membership details ${icon("arrow")}</a></section><section class="bank-preview panel glass">${bankPreview(wallet.bank)}<a href="#wallet" class="button secondary small">${wallet.bank ? "Manage bank account" : "Add bank account"} ${icon("arrow")}</a></section><section class="panel glass"><div class="section-title"><h3>Recent activity</h3><a href="#activity" class="text-link">View all</a></div>${
+  <aside class="secondary-column"><section class="membership-card"><span class="eyebrow">YOUR MEMBERSHIP</span><div class="row"><h2>TUNEVA ${esc(me.user.plan.toUpperCase())}</h2>${icon("tasks")}</div><p>Choose from quizzes, language contributions, video tasks and Spin &amp; Win.</p><a href="#account" class="text-link">Membership details ${icon("arrow")}</a></section><section class="bank-preview panel glass">${bankPreview(wallet.bank)}<a href="#wallet" class="button secondary small">${wallet.bank ? "Manage bank account" : "Add bank account"} ${icon("arrow")}</a></section><section class="panel glass"><div class="section-title"><h3>Recent activity</h3><a href="#activity" class="text-link">View all</a></div>${
     activity
       .slice(0, 3)
       .map(
@@ -1091,21 +1091,24 @@ async function adminPage(section = "overview") {
   } else if (section === "members") {
     const rows = await api("/admin/members");
     root.innerHTML = `<section class="panel glass">${table(
-      ["Member", "Plan", "Membership", "Email", "Manage"],
+      ["Member", "Plan", "Balance", "Joined", "Status", "Manage"],
       rows.map((u) => [
         "<strong>" +
           esc(u.name) +
           "</strong><small>" +
           esc(u.email) +
           "</small>",
-        esc(u.plan.toUpperCase()),
-        badge(u.disabled ? "disabled" : u.active ? "active" : "pending"),
-        badge(u.verified ? "verified" : "pending"),
+        esc((u.plan || "").toUpperCase()),
+        u.role === "member" ? money(u.balance || 0) : "—",
+        u.created ? date(u.created) : "—",
+        badge(u.disabled ? "disabled" : u.active ? "active" : "pending") +
+          " " +
+          badge(u.verified ? "verified" : "pending"),
         u.id === me.user.id
           ? "You"
           : u.role === "admin"
             ? "Administrator"
-            : `<div class="actions">${!u.active && !u.disabled ? `<button class="button" data-activate-member="${u.id}">Activate manually</button>` : ""}<button class="button secondary" data-member="${u.id}" data-disabled="${!u.disabled}">${u.disabled ? "Enable" : "Disable"}</button></div>`,
+            : `<div class="actions">${!u.active && !u.disabled ? `<button class="button" data-activate-member="${u.id}">Activate manually</button>` : ""}<button class="button secondary" data-adjust="${u.id}">Adjust balance</button><button class="button secondary" data-member="${u.id}" data-disabled="${!u.disabled}">${u.disabled ? "Enable" : "Disable"}</button></div>`,
       ]),
     )}</section>`;
     root.insertAdjacentHTML(
@@ -1131,6 +1134,23 @@ async function adminPage(section = "overview") {
             await adminPage("members");
           },
         );
+    for (const b of $$("[data-adjust]"))
+      b.onclick = () => {
+        const member = rows.find((u) => u.id === b.dataset.adjust);
+        openModal(
+          "Adjust member balance",
+          `<p class="modal-note">${esc(member.name)} · ${esc(member.email)}<br>Current balance: <strong>${money(member.balance || 0)}</strong></p><form id="adjust-balance-form">${field("Amount in Naira (use negative to deduct)", "amount_ngn", "number", "", 'required step="1"')}${field("Note", "note", "text", "Admin adjustment", 'required minlength="3" maxlength="200"')}${status()}<button class="button full" type="submit">Apply adjustment</button></form>`,
+        );
+        bindForm("#adjust-balance-form", async (data) => {
+          await api("/admin/members/" + member.id + "/balance", {
+            amount_ngn: Number(data.amount_ngn),
+            note: data.note,
+          });
+          closeModal();
+          toast("Balance updated");
+          await adminPage("members");
+        });
+      };
     for (const button of $$("[data-activate-member]"))
       button.onclick = () => {
         const member = rows.find((u) => u.id === button.dataset.activateMember);
@@ -1524,12 +1544,7 @@ function createTaskModal() {
           '<div id="questions"></div><button id="add-question" class="button secondary small" type="button">＋ Add question</button><br><br>'
         : type === "language"
           ? '<p class="fine">Members will submit language, phrase, English translation and an explanation. You review each submission.</p>'
-          : type === "music"
-            ? '<label class="field"><span>Upload MP3 music file</span><input id="music-file" name="music_file" type="file" accept=".mp3,audio/mpeg" required><small class="fine">MP3 only · maximum 50 MB. The file is stored in your Supabase music bucket.</small></label>' +
-              field("Required listening (seconds)", "seconds", "number", 30, 'required min="10" max="3600" step="1"') +
-              field("Question to answer after listening", "question", "text", "", 'required minlength="5" maxlength="500"') +
-              '<p class="fine">Upload music you own or have permission to use. Members will see an audio player in the task.</p>'
-            : field(
+          : field(
               "Direct HTTPS media file URL",
               "url",
               "url",
@@ -1562,9 +1577,8 @@ function createTaskModal() {
   $("#task-type").onchange = typeFields;
   typeFields();
   bindForm("#create-form", async (data, form) => {
-    const { music_file, ...taskData } = data;
     const payload = {
-      ...taskData,
+      ...data,
       pro_reward: naira(data.pro_reward),
       max_reward: naira(data.max_reward),
       budget: naira(data.budget),
@@ -1580,36 +1594,56 @@ function createTaskModal() {
         };
       });
     }
-    if (["music", "video"].includes(data.type))
-      payload.seconds = Number(data.seconds);
-    if (data.type === "music") {
-      const file = music_file;
-      if (!(file instanceof File) || !file.size) throw new Error("Choose an MP3 file to upload.");
-      if (!/\.mp3$/i.test(file.name) || (file.type && !["audio/mpeg", "audio/mp3", "application/octet-stream"].includes(file.type)))
-        throw new Error("Choose a valid MP3 audio file.");
-      if (file.size > 50 * 1024 * 1024) throw new Error("MP3 files must be 50 MB or smaller.");
-      const upload = await api("/admin/music-upload-url", {
-        filename: file.name,
-        contentType: file.type || "audio/mpeg",
-        size: file.size,
-      });
-      const uploaded = await fetch(upload.uploadUrl, {
-        method: "PUT",
-        headers: { "Content-Type": file.type || "audio/mpeg" },
-        body: file,
-      });
-      if (!uploaded.ok) {
-        const detail = await uploaded.json().catch(() => ({}));
-        throw new Error(detail.message || detail.error || "MP3 upload failed. Check the Supabase music bucket settings.");
-      }
-      payload.media_path = upload.path;
-    }
+    if (data.type === "video") payload.seconds = Number(data.seconds);
     await api("/admin/tasks", payload);
     closeModal();
     toast("Draft saved. Publish it when you’re ready.");
     await adminPage("tasks");
   });
 }
+async function spinPage() {
+  const info = await api("/spin");
+  const rangeLabel =
+    info.plan === "max" ? "₦10 – ₦800" : "₦0 – ₦200";
+  $("#view").innerHTML =
+    heading(
+      "SPIN & WIN",
+      "Try your <em>luck</em> today.",
+      `Your ${esc((info.plan || "").toUpperCase())} plan can win ${rangeLabel}. One spin per day. Wins are added to your wallet balance.`,
+    ) +
+    `<div class="wallet-grid"><section class="panel glass" style="text-align:center;padding:36px 24px">
+      <div id="spin-wheel" style="width:min(280px,80vw);height:min(280px,80vw);margin:0 auto 20px;border-radius:50%;background:conic-gradient(#6d28d9 0 25%,#a78bfa 0 50%,#f59e0b 0 75%,#10b981 0);box-shadow:0 12px 40px rgba(109,40,217,.35);display:flex;align-items:center;justify-content:center;transition:transform 3s cubic-bezier(.2,.8,.2,1)">
+        <div style="width:42%;height:42%;border-radius:50%;background:#201637;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;letter-spacing:.04em">SPIN</div>
+      </div>
+      <p class="subtle" id="spin-result">${info.spunToday ? (info.todayWin > 0 ? "You already spun today and won <strong>" + money(info.todayWin) + "</strong>." : "You already spun today. No prize that time — try again tomorrow.") : "Ready when you are. One free spin every day."}</p>
+      <button class="button" id="spin-btn" ${info.spunToday ? "disabled" : ""}>${info.spunToday ? "Come back tomorrow" : "Spin now"}</button>
+      <p class="fine" style="margin-top:16px">Pro wins ₦0–200 · Max wins ₦10–800 · Credited instantly to your earnings</p>
+    </section></div>`;
+  const btn = $("#spin-btn");
+  if (btn && !info.spunToday) {
+    btn.onclick = async () => {
+      btn.disabled = true;
+      btn.textContent = "Spinning…";
+      const wheel = $("#spin-wheel");
+      if (wheel) wheel.style.transform = "rotate(" + (1080 + Math.random() * 360) + "deg)";
+      try {
+        const result = await api("/spin", {});
+        setTimeout(() => {
+          $("#spin-result").innerHTML = result.amountNgn > 0
+            ? `<span class="notice success">${esc(result.message)} Added to your balance.</span>`
+            : `<span class="notice">${esc(result.message)}</span>`;
+          btn.textContent = "Come back tomorrow";
+          toast(result.message);
+        }, 2800);
+      } catch (e) {
+        btn.disabled = false;
+        btn.textContent = "Spin now";
+        toast(e.message);
+      }
+    };
+  }
+}
+
 async function render() {
   const version = ++routeVersion;
   closeModal();
@@ -1635,6 +1669,7 @@ async function render() {
       ![
         "dashboard",
         "tasks",
+        "spin",
         "wallet",
         "activity",
         "account",
@@ -1655,6 +1690,7 @@ async function render() {
     await {
       dashboard,
       tasks: taskList,
+      spin: spinPage,
       wallet: walletPage,
       activity: activityPage,
       account: accountPage,
