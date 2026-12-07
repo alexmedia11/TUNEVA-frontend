@@ -945,6 +945,8 @@ ${status()}<button type="submit" class="button">${signup ? 'Create account <span
     }
     if (signup && !result.emailSent && !config.demo)
       toast("Account created, but the email was not sent. Use Resend Code on the verification screen.");
+    if (!signup && result.verificationEmailSent)
+      toast("A fresh verification code has been sent to your email.");
     if (signup) localStorage.removeItem("tuneva_ref");
     // Registration and sign-in both pass through email verification before
     // the member workspace can be opened.
