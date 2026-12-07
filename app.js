@@ -834,17 +834,56 @@ async function authPage(mode, detail) {
     reset = mode === "reset",
     verify = mode === "verify";
   if (verify) {
+    let emailHint = "";
+    try {
+      me = await api("/me");
+      emailHint = me?.user?.email || "";
+    } catch {}
     $("#app").innerHTML =
-      '<div class="auth-wrap"><section class="auth-card glass"><h2>Verify your email</h2><p>Confirm your email address to continue.</p><button class="button" id="verify-email">Verify email</button><p class="error" id="verify-result"></p><a class="text-link" href="#account">Return to your account <span class="arrow" aria-hidden="true"></span></a></section></div>';
-    $("#verify-email").onclick = async () => {
+      `<div class="auth-wrap"><section class="auth-card glass" style="max-width:420px;margin:0 auto;text-align:center">
+        <div style="width:56px;height:56px;margin:0 auto 16px;border-radius:14px;background:linear-gradient(135deg,#6d28d9,#8b5cf6);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:20px">T</div>
+        <h2 style="margin-bottom:8px">Verify Your Email Address</h2>
+        <p class="subtle" style="line-height:1.6">${emailHint ? `You logged in as <strong>${esc(emailHint)}</strong>. ` : ""}Check your inbox for the 6-digit verification code. Also check spam if you do not see it.</p>
+        <form id="verify-code-form" style="text-align:left;margin-top:22px">
+          <label class="field"><span>Verification Code</span>
+            <input name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="Enter your code" autocomplete="one-time-code" style="letter-spacing:0.2em;font-size:18px;text-align:center">
+          </label>
+          <button class="button full" type="submit">Verify</button>
+        </form>
+        <p class="error" id="verify-result" style="margin-top:12px"></p>
+        <p class="fine" style="margin-top:18px">Expired code? <button type="button" class="text-link" id="resend-code" style="background:none;border:0;color:inherit;cursor:pointer;text-decoration:underline;padding:0">Resend Code</button></p>
+        <p class="fine" style="margin-top:10px"><a class="text-link" href="#account">Back to account</a></p>
+      </section></div>`;
+    bindForm("#verify-code-form", async (data) => {
       try {
-        await api("/auth/verify", { token: detail });
+        const payload = { code: String(data.code || "").trim() };
+        if (detail && detail.length > 10) payload.token = detail;
+        await api("/auth/verify", payload);
         toast("Your email is verified.");
         location.hash = "account";
       } catch (e) {
         $("#verify-result").textContent = e.message;
+        throw e;
       }
-    };
+    });
+    if ($("#resend-code")) {
+      $("#resend-code").onclick = async () => {
+        try {
+          await api("/auth/resend", {});
+          toast("A new code was sent to your email");
+        } catch (e) {
+          toast(e.message);
+        }
+      };
+    }
+    if (detail && detail.length > 20) {
+      try {
+        await api("/auth/verify", { token: detail });
+        toast("Your email is verified.");
+        location.hash = "account";
+        return;
+      } catch {}
+    }
     return;
   }
   if (signup && config.registrationOpen === false) {
@@ -1603,21 +1642,38 @@ function createTaskModal() {
 }
 async function spinPage() {
   const info = await api("/spin");
-  const rangeLabel =
-    info.plan === "max" ? "₦10 – ₦800" : "₦0 – ₦200";
+  const isMax = info.plan === "max";
+  // Labels around the wheel (visual only — actual prize is random on the server)
+  const segments = isMax
+    ? ["₦0", "₦50", "₦100", "₦150", "₦200", "₦250", "₦300", "₦75"]
+    : ["₦0", "₦20", "₦40", "₦60", "₦80", "₦100", "₦120", "₦150"];
+  const colors = ["#6d28d9", "#8b5cf6", "#a78bfa", "#f59e0b", "#10b981", "#3b82f6", "#ec4899", "#14b8a6"];
+  const slice = 100 / segments.length;
+  const gradient = segments
+    .map((_, i) => `${colors[i % colors.length]} ${i * slice}% ${(i + 1) * slice}%`)
+    .join(",");
+  const labels = segments
+    .map((label, i) => {
+      const angle = (i + 0.5) * (360 / segments.length);
+      return `<span style="position:absolute;left:50%;top:50%;transform:rotate(${angle}deg) translateY(-112px) rotate(-${angle}deg);font-size:12px;font-weight:700;color:#201637;text-shadow:0 1px 0 #fff">${label}</span>`;
+    })
+    .join("");
   $("#view").innerHTML =
     heading(
       "SPIN & WIN",
       "Try your <em>luck</em> today.",
-      `Your ${esc((info.plan || "").toUpperCase())} plan can win ${rangeLabel}. One spin per day. Wins are added to your wallet balance.`,
+      "One free spin every day. Any win is added to your wallet balance.",
     ) +
     `<div class="wallet-grid"><section class="panel glass" style="text-align:center;padding:36px 24px">
-      <div id="spin-wheel" style="width:min(280px,80vw);height:min(280px,80vw);margin:0 auto 20px;border-radius:50%;background:conic-gradient(#6d28d9 0 25%,#a78bfa 0 50%,#f59e0b 0 75%,#10b981 0);box-shadow:0 12px 40px rgba(109,40,217,.35);display:flex;align-items:center;justify-content:center;transition:transform 3s cubic-bezier(.2,.8,.2,1)">
-        <div style="width:42%;height:42%;border-radius:50%;background:#201637;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;letter-spacing:.04em">SPIN</div>
+      <div style="position:relative;width:min(300px,85vw);height:min(300px,85vw);margin:0 auto 24px">
+        <div style="position:absolute;left:50%;top:-6px;transform:translateX(-50%);width:0;height:0;border-left:10px solid transparent;border-right:10px solid transparent;border-top:16px solid #201637;z-index:2"></div>
+        <div id="spin-wheel" style="width:100%;height:100%;border-radius:50%;background:conic-gradient(${gradient});box-shadow:0 12px 40px rgba(109,40,217,.35);display:flex;align-items:center;justify-content:center;transition:transform 3.2s cubic-bezier(.15,.85,.25,1);position:relative">
+          ${labels}
+          <div style="width:38%;height:38%;border-radius:50%;background:#201637;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;letter-spacing:.06em;z-index:1;box-shadow:0 0 0 6px rgba(255,255,255,.85)">SPIN</div>
+        </div>
       </div>
-      <p class="subtle" id="spin-result">${info.spunToday ? (info.todayWin > 0 ? "You already spun today and won <strong>" + money(info.todayWin) + "</strong>." : "You already spun today. No prize that time — try again tomorrow.") : "Ready when you are. One free spin every day."}</p>
+      <p class="subtle" id="spin-result">${info.spunToday ? (info.todayWin > 0 ? "You already spun today and won <strong>" + money(info.todayWin) + "</strong>." : "You already spun today. No prize that time — try again tomorrow.") : "Tap the button and spin once for today."}</p>
       <button class="button" id="spin-btn" ${info.spunToday ? "disabled" : ""}>${info.spunToday ? "Come back tomorrow" : "Spin now"}</button>
-      <p class="fine" style="margin-top:16px">Pro wins ₦0–200 · Max wins ₦10–800 · Credited instantly to your earnings</p>
     </section></div>`;
   const btn = $("#spin-btn");
   if (btn && !info.spunToday) {
@@ -1625,7 +1681,7 @@ async function spinPage() {
       btn.disabled = true;
       btn.textContent = "Spinning…";
       const wheel = $("#spin-wheel");
-      if (wheel) wheel.style.transform = "rotate(" + (1080 + Math.random() * 360) + "deg)";
+      if (wheel) wheel.style.transform = "rotate(" + (1440 + Math.random() * 360) + "deg)";
       try {
         const result = await api("/spin", {});
         setTimeout(() => {
@@ -1634,7 +1690,7 @@ async function spinPage() {
             : `<span class="notice">${esc(result.message)}</span>`;
           btn.textContent = "Come back tomorrow";
           toast(result.message);
-        }, 2800);
+        }, 3200);
       } catch (e) {
         btn.disabled = false;
         btn.textContent = "Spin now";
