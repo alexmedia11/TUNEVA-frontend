@@ -852,7 +852,7 @@ async function authPage(mode, detail) {
         </form>
         <p class="error" id="verify-result" style="margin-top:12px"></p>
         <p class="fine" style="margin-top:18px">Expired code? <button type="button" class="text-link" id="resend-code" style="background:none;border:0;color:inherit;cursor:pointer;text-decoration:underline;padding:0">Resend Code</button></p>
-        <p class="fine" style="margin-top:10px"><a class="text-link" href="#account">Back to account</a></p>
+        <p class="fine" style="margin-top:10px">You must verify this email before continuing to your account.</p>
       </section></div>`;
     bindForm("#verify-code-form", async (data) => {
       try {
@@ -944,10 +944,13 @@ ${status()}<button type="submit" class="button">${signup ? 'Create account <span
       return;
     }
     if (signup && !result.emailSent && !config.demo)
-      toast("Account created. Open Account to resend your verification email.");
-    if (signup) {
-      localStorage.removeItem("tuneva_ref");
-      window.location.replace("/app.html#dashboard");
+      toast("Account created, but the email was not sent. Use Resend Code on the verification screen.");
+    if (signup) localStorage.removeItem("tuneva_ref");
+    // Registration and sign-in both pass through email verification before
+    // the member workspace can be opened.
+    const current = await api("/me");
+    if (current?.user?.role !== "admin" && !current?.user?.verified) {
+      location.hash = "verify";
       return;
     }
     location.hash = "dashboard";
@@ -1708,6 +1711,19 @@ async function render() {
   let [page, detail] = hashRoute.split("/");
   try {
     if (["login", "signup", "forgot", "reset", "verify"].includes(page)) {
+      // An already signed-in, unverified member must not bypass the
+      // verification screen by manually navigating to another auth route.
+      if (page !== "verify") {
+        try {
+          const current = await api("/me");
+          if (current?.user?.role !== "admin" && !current?.user?.verified) {
+            location.hash = "verify";
+            return;
+          }
+        } catch (e) {
+          if (e.status !== 401) throw e;
+        }
+      }
       await authPage(page, detail);
       return;
     }
@@ -1733,7 +1749,13 @@ async function render() {
       ].includes(page)
     )
       page = "dashboard";
-    if (me.user.role !== "admin" && (!me.user.active || !me.user.verified)) {
+    if (me.user.role !== "admin" && !me.user.verified) {
+      location.hash = "verify";
+      return;
+    }
+    // Verified but unpaid members may access the account/payment screen,
+    // but the server continues to deny funded-task and earning endpoints.
+    if (me.user.role !== "admin" && !me.user.active) {
       page = "account";
       if (location.hash !== "#account")
         history.replaceState(null, "", "#account");
