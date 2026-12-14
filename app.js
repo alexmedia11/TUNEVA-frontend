@@ -656,13 +656,35 @@ async function verifyPayment(ref) {
   toast(me.user.plan === "max" ? "Payment confirmed. Your account is now Max." : "Payment verified. Your plan is active.");
   await render();
 }
+function showSquadPaymentNotice(onContinue) {
+  openModal(
+    "Important payment notice",
+    `<div class="modal-note">
+      <p><strong>Before continuing to Squad checkout, please read this carefully.</strong></p>
+      <p>Squad is TUNEVA's payment checkout provider. OPay may display a security warning about TUNEVA, including a warning that it has received reports about the platform.</p>
+      <p><strong>Please do not ignore or bypass a warning from your bank.</strong> If OPay or another financial institution warns you, declines the transaction, or you are unsure about the recipient, cancel the payment and contact your bank and TUNEVA support for clarification.</p>
+      <p>Using a different bank does not remove the warning or independently establish that a transaction is safe. Only proceed when you have reviewed and are comfortable with the recipient and payment details.</p>
+    </div>
+    <div class="actions dialog-footer">
+      <button type="button" class="button secondary" id="squad-payment-cancel">Cancel</button>
+      <button type="button" class="button" id="squad-payment-continue">Continue to Squad</button>
+    </div>`,
+  );
+  $("#squad-payment-cancel").onclick = closeModal;
+  $("#squad-payment-continue").onclick = () => {
+    closeModal();
+    onContinue();
+  };
+}
 async function beginMaxUpgrade() {
-  try {
-    const checkout = await api("/payments/max-upgrade/create", {});
-    goToSquad(checkout);
-  } catch (error) {
-    toast(error.message || "Could not start the Max upgrade. Please try again.");
-  }
+  showSquadPaymentNotice(async () => {
+    try {
+      const checkout = await api("/payments/max-upgrade/create", {});
+      goToSquad(checkout);
+    } catch (error) {
+      toast(error.message || "Could not start the Max upgrade. Please try again.");
+    }
+  });
 }
 async function accountPage() {
   const returnRef = new URL(location.href).searchParams.get("payment_ref");
@@ -783,8 +805,10 @@ async function accountPage() {
     };
   });
   if ($("#pay"))
-    $("#pay").onclick = async () => {
+    $("#pay").onclick = () => {
+      showSquadPaymentNotice(async () => {
       const button = $("#pay");
+      if (!button) return;
       button.disabled = true;
       try {
         const checkout = await api("/payments/create", {});
@@ -824,6 +848,7 @@ async function accountPage() {
         $("#payment-message").textContent = e.message;
         button.disabled = false;
       }
+      });
     };
 
 
