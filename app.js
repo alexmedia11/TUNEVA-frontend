@@ -656,11 +656,18 @@ async function verifyPayment(ref) {
   toast(me.user.plan === "max" ? "Payment confirmed. Your account is now Max." : "Payment verified. Your plan is active.");
   await render();
 }
+let squadCheckoutLocked = false;
 function showSquadPaymentNotice(onContinue) {
-  openModal(
-    "⚠️ IMPORTANT PAYMENT NOTICE",
-    `<div class="modal-note" style="line-height:1.65">
-      <p>Dear TUNEVA Member,</p>
+  // Always show this notice before any Squad checkout (activation or Max upgrade).
+  closeModal();
+  const html = `
+    <div class="dialog-heading">
+      <h2>IMPORTANT PAYMENT NOTICE</h2>
+      <button class="close" aria-label="Close dialog" type="button">×</button>
+    </div>
+    <div class="modal-note" style="line-height:1.7">
+      <p style="font-size:22px;margin:0 0 12px" aria-hidden="true">⚠️</p>
+      <p><strong>Dear TUNEVA Member,</strong></p>
       <p>We are currently experiencing payment restrictions with <strong>OPay</strong>. Some users may encounter security warnings or failed transactions when making payments to TUNEVA.</p>
       <p><strong>What should you do?</strong><br>
       If you are using OPay, we recommend using <strong>another bank account</strong> to complete your payment through Squad.</p>
@@ -669,19 +676,36 @@ function showSquadPaymentNotice(onContinue) {
       <p>We apologise for the inconvenience and appreciate your understanding.</p>
       <p style="margin-bottom:0"><strong>TUNEVA TEAM</strong></p>
     </div>
-    <div class="actions dialog-footer" style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap">
+    <div class="actions dialog-footer" style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end">
       <button type="button" class="button secondary" id="squad-payment-cancel">Cancel Payment</button>
       <button type="button" class="button" id="squad-payment-continue">Continue to Squad</button>
-    </div>`,
-  );
+    </div>`;
+  $("#modal-content").innerHTML = html;
+  const closeBtn = $(".close", modal);
+  if (closeBtn) closeBtn.onclick = closeModal;
   const cancelBtn = $("#squad-payment-cancel");
   const continueBtn = $("#squad-payment-continue");
-  if (cancelBtn) cancelBtn.onclick = closeModal;
-  if (continueBtn)
-    continueBtn.onclick = () => {
+  if (cancelBtn) {
+    cancelBtn.onclick = () => {
       closeModal();
-      onContinue();
     };
+  }
+  if (continueBtn) {
+    continueBtn.onclick = async () => {
+      if (squadCheckoutLocked) return;
+      squadCheckoutLocked = true;
+      continueBtn.disabled = true;
+      cancelBtn && (cancelBtn.disabled = true);
+      closeModal();
+      try {
+        await onContinue();
+      } finally {
+        squadCheckoutLocked = false;
+      }
+    };
+  }
+  if (typeof modal.showModal === "function") modal.showModal();
+  else modal.setAttribute("open", "");
 }
 async function beginMaxUpgrade() {
   showSquadPaymentNotice(async () => {
@@ -812,7 +836,9 @@ async function accountPage() {
     };
   });
   if ($("#pay"))
-    $("#pay").onclick = () => {
+    $("#pay").onclick = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
       showSquadPaymentNotice(async () => {
       const button = $("#pay");
       if (!button) return;
