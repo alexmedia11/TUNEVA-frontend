@@ -658,23 +658,30 @@ async function verifyPayment(ref) {
 }
 function showSquadPaymentNotice(onContinue) {
   openModal(
-    "Important payment notice",
-    `<div class="modal-note">
-      <p><strong>Before continuing to Squad checkout, please read this carefully.</strong></p>
-      <p>Squad is TUNEVA's payment checkout provider. OPay may display a security warning about TUNEVA, including a warning that it has received reports about the platform.</p>
-      <p><strong>Please do not ignore or bypass a warning from your bank.</strong> If OPay or another financial institution warns you, declines the transaction, or you are unsure about the recipient, cancel the payment and contact your bank and TUNEVA support for clarification.</p>
-      <p>Using a different bank does not remove the warning or independently establish that a transaction is safe. Only proceed when you have reviewed and are comfortable with the recipient and payment details.</p>
+    "⚠️ IMPORTANT PAYMENT NOTICE",
+    `<div class="modal-note" style="line-height:1.65">
+      <p>Dear TUNEVA Member,</p>
+      <p>We are currently experiencing payment restrictions with <strong>OPay</strong>. Some users may encounter security warnings or failed transactions when making payments to TUNEVA.</p>
+      <p><strong>What should you do?</strong><br>
+      If you are using OPay, we recommend using <strong>another bank account</strong> to complete your payment through Squad.</p>
+      <p><strong>TUNEVA CONNECT</strong> remains our official payment connection channel through Squad.</p>
+      <p>Please verify payment details before proceeding.</p>
+      <p>We apologise for the inconvenience and appreciate your understanding.</p>
+      <p style="margin-bottom:0"><strong>TUNEVA TEAM</strong></p>
     </div>
-    <div class="actions dialog-footer">
-      <button type="button" class="button secondary" id="squad-payment-cancel">Cancel</button>
+    <div class="actions dialog-footer" style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap">
+      <button type="button" class="button secondary" id="squad-payment-cancel">Cancel Payment</button>
       <button type="button" class="button" id="squad-payment-continue">Continue to Squad</button>
     </div>`,
   );
-  $("#squad-payment-cancel").onclick = closeModal;
-  $("#squad-payment-continue").onclick = () => {
-    closeModal();
-    onContinue();
-  };
+  const cancelBtn = $("#squad-payment-cancel");
+  const continueBtn = $("#squad-payment-continue");
+  if (cancelBtn) cancelBtn.onclick = closeModal;
+  if (continueBtn)
+    continueBtn.onclick = () => {
+      closeModal();
+      onContinue();
+    };
 }
 async function beginMaxUpgrade() {
   showSquadPaymentNotice(async () => {
