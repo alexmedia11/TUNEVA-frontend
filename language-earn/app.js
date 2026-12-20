@@ -11,12 +11,23 @@ const esc = (value) =>
         c
       ],
   );
-const money = (value) =>
-  new Intl.NumberFormat("en-NG", {
-    style: "currency",
-    currency: "NGN",
-    maximumFractionDigits: 2,
-  }).format((value || 0) / 100);
+const money = (value, currencyCode) => {
+  const code =
+    currencyCode ||
+    (typeof me !== "undefined" && me?.user?.currency) ||
+    "NGN";
+  const decimals = code === "XAF" ? 0 : 2;
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency: code,
+      maximumFractionDigits: decimals,
+      minimumFractionDigits: decimals,
+    }).format((value || 0) / (decimals === 0 ? 1 : 100));
+  } catch {
+    return code + " " + ((value || 0) / (decimals === 0 ? 1 : 100)).toLocaleString();
+  }
+};
 const date = (value) =>
   new Date(value).toLocaleDateString("en-GB", {
     day: "numeric",
@@ -231,8 +242,11 @@ const adminSections = [
   ["reviews", "reviews", "Review queue"],
   ["withdrawals", "bank", "Withdrawals"],
   ["payments", "wallet", "Payments"],
+  ["verify-payments", "wallet", "Payment verification"],
   ["members", "members", "Members"],
   ["broadcast", "activity", "Broadcast"],
+  ["subscribers", "members", "Email subscribers"],
+  ["countries", "system", "Countries"],
   ["system", "system", "System"],
   ["audit", "activity", "Audit log"],
 ];
@@ -754,7 +768,7 @@ async function accountPage() {
         ? "Manage your plan and account access."
         : "Verify your email and complete your plan payment to unlock your workspace.",
     ) +
-    `<div class="wallet-grid"><section class="panel glass"><div class="row"><h2>${esc(me.user.name)}</h2><span class="avatar">${esc(initials(me.user.name))}</span></div><p class="subtle">${esc(me.user.email)}<br>${esc(me.user.phone)}</p><div class="mini-item"><strong>Email verification</strong>${badge(me.user.verified ? "approved" : "pending")}</div><div class="mini-item"><strong>${esc(config.plans[me.user.plan].name)}</strong>${badge(me.user.active ? "active" : "pending")}</div>${!me.user.verified ? '<button class="button secondary full" id="resend">Resend verification email</button>' : ""}<div class="actions dialog-footer"><button class="button secondary small" id="change-password">Change password</button><button class="button secondary small" id="logout-others">Sign out other devices</button><button class="button secondary small" id="logout">Sign out</button></div></section><section class="panel glass"><span class="eyebrow">YOUR MEMBERSHIP</span><h2>${esc(config.plans[me.user.plan].name)}</h2><p class="plan-price">${money(config.plans[me.user.plan].price)} <small>activation</small></p><p class="subtle">${me.user.active ? "Your membership payment is confirmed. Complete email verification to access tasks if you have not already done so." : "Activate your membership to begin eligible tasks. Payment activates access; task rewards depend on available work and successful completion."}</p>${me.user.active ? (me.user.verified ? '<a class="button" href="#tasks">Explore tasks <span class="arrow" aria-hidden="true"></span></a>' : '<p class="notice">Payment confirmed. Verify your email to unlock your workspace.</p>') : config.demo ? '<button class="button" id="demo-activate">Activate demo plan</button>' : `<button class="button" id="pay" ${!me.user.verified || !config.paymentReady ? "disabled" : ""}>${pending ? "Continue payment" : "Pay with Squad"} <span class="arrow" aria-hidden="true"></span></button>${!config.paymentReady ? '<p class="fine">Payments are not available yet. Please check back.</p>' : ""}`}${me.user.active && me.user.verified && me.user.plan === "pro" ? `<div class="upgrade-panel" style="margin-top:22px;padding-top:18px;border-top:1px solid var(--line)"><span class="eyebrow">AVAILABLE UPGRADE</span><h3>Upgrade to Max</h3><p class="subtle">One-time upgrade fee: <strong>₦6,000</strong>. Your account automatically becomes Max after Squad confirms payment.</p><button class="button full" id="upgrade-max-account" ${!config.paymentReady ? "disabled" : ""}>${pendingUpgrade ? "Continue Max upgrade payment" : "Upgrade to Max · ₦6,000"}</button>${pendingUpgrade ? `<p class="fine">Pending reference: ${esc(pendingUpgrade.reference)}</p><button id="check-upgrade-payment" class="button secondary small">Check existing upgrade payment</button>` : ""}${!config.paymentReady ? '<p class="fine">Squad payments are temporarily unavailable.</p>' : ""}</div>` : ""}<p class="error" id="payment-message" role="status"></p>${pending ? `<p class="fine">Payment reference: ${esc(pending.reference)}</p><button id="check-payment" class="button secondary small">Check existing payment</button>${(pending.earlierReferences || []).map((ref) => `<p class="fine">Earlier reference: ${esc(ref)}</p><button type="button" class="button secondary small" data-earlier-payment="${esc(ref)}">Check earlier payment</button>`).join("")}` : ""}</section></div>`;
+    `<div class="wallet-grid"><section class="panel glass"><div class="row"><h2>${esc(me.user.name)}</h2><span class="avatar">${esc(initials(me.user.name))}</span></div><p class="subtle">${esc(me.user.email)}<br>${esc(me.user.phone)}</p><div class="mini-item"><strong>Email verification</strong>${badge(me.user.verified ? "approved" : "pending")}</div><div class="mini-item"><strong>${esc(config.plans[me.user.plan].name)}</strong>${badge(me.user.active ? "active" : "pending")}</div>${!me.user.verified ? '<button class="button secondary full" id="resend">Resend verification email</button>' : ""}<div class="actions dialog-footer"><button class="button secondary small" id="change-password">Change password</button><button class="button secondary small" id="logout-others">Sign out other devices</button><button class="button secondary small" id="logout">Sign out</button></div></section><section class="panel glass"><span class="eyebrow">YOUR MEMBERSHIP</span><h2>${esc(config.plans[me.user.plan].name)}</h2><p class="plan-price">${money(config.plans[me.user.plan].price)} <small>activation</small></p><p class="subtle">${me.user.active ? "Your membership payment is confirmed. Complete email verification to access tasks if you have not already done so." : "Activate your membership to begin eligible tasks. Payment activates access; task rewards depend on available work and successful completion."}</p>${me.user.active ? (me.user.verified ? '<a class="button" href="#tasks">Explore tasks <span class="arrow" aria-hidden="true"></span></a>' : '<p class="notice">Payment confirmed. Verify your email to unlock your workspace.</p>') : config.demo ? '<button class="button" id="demo-activate">Activate demo plan</button>' : `${(me.user.country || "NG") !== "NG" ? '<div id="manual-pay-box"></div>' : ""}${config.paymentReady ? `<button class="button" id="pay" ${!me.user.verified ? "disabled" : ""}>${pending ? "Continue Squad payment" : "Pay with Squad"} <span class="arrow" aria-hidden="true"></span></button>` : ""}${!me.user.verified ? '<p class="fine">Verify your email before submitting payment.</p>' : ""}`}${me.user.active && me.user.verified && me.user.plan === "pro" ? `<div class="upgrade-panel" style="margin-top:22px;padding-top:18px;border-top:1px solid var(--line)"><span class="eyebrow">AVAILABLE UPGRADE</span><h3>Upgrade to Max</h3><p class="subtle">One-time upgrade fee: <strong>₦6,000</strong>. Your account automatically becomes Max after Squad confirms payment.</p><button class="button full" id="upgrade-max-account" ${!config.paymentReady ? "disabled" : ""}>${pendingUpgrade ? "Continue Max upgrade payment" : "Upgrade to Max · ₦6,000"}</button>${pendingUpgrade ? `<p class="fine">Pending reference: ${esc(pendingUpgrade.reference)}</p><button id="check-upgrade-payment" class="button secondary small">Check existing upgrade payment</button>` : ""}${!config.paymentReady ? '<p class="fine">Squad payments are temporarily unavailable.</p>' : ""}</div>` : ""}<p class="error" id="payment-message" role="status"></p>${pending ? `<p class="fine">Payment reference: ${esc(pending.reference)}</p><button id="check-payment" class="button secondary small">Check existing payment</button>${(pending.earlierReferences || []).map((ref) => `<p class="fine">Earlier reference: ${esc(ref)}</p><button type="button" class="button secondary small" data-earlier-payment="${esc(ref)}">Check earlier payment</button>`).join("")}` : ""}</section></div>`;
   $("#change-password").onclick = () => {
     openModal(
       "Change your password",
@@ -790,6 +804,68 @@ async function accountPage() {
       toast(e.message);
     }
   };
+
+  // Manual bank payment instructions + receipt upload
+  // Manual bank payment is for non-Nigeria only. Nigeria uses Squad.
+  if ($("#manual-pay-box") && me.user.verified && !me.user.active && (me.user.country || "NG") !== "NG") {
+    (async () => {
+      try {
+        const inst = await api("/payment-instructions");
+        const subs = await api("/payment-submissions");
+        const latest = (subs.submissions || [])[0];
+        let body = `<div class="notice" style="margin-bottom:14px"><strong>Pay into the official ${esc(inst.country)} account</strong><br>
+          Amount due: <strong>${money(inst.amount, inst.currency)}</strong> (${esc(inst.plan.toUpperCase())})<br>
+          Bank / provider: <strong>${esc(inst.payment.bank || "—")}</strong><br>
+          Account name: <strong>${esc(inst.payment.account_name || "—")}</strong><br>
+          Account number: <strong>${esc(inst.payment.account_number || "—")}</strong><br>
+          ${inst.instructions ? `<span class="fine">${esc(inst.instructions)}</span>` : ""}
+        </div>`;
+        if (latest && latest.status === "pending") {
+          body += `<p class="notice success">Payment submitted ${date(latest.created)}. Status: <strong>pending verification</strong>. Reference: ${esc(latest.payment_reference || "—")}</p>`;
+        } else if (latest && latest.status === "declined") {
+          body += `<p class="notice error">Last submission declined. ${esc(latest.admin_note || "")} You may submit again.</p>`;
+        }
+        if (!latest || latest.status === "declined") {
+          body += `<form id="manual-pay-form">
+            <label class="field"><span>Payment reference / transaction ID</span>
+              <input name="payment_reference" required minlength="2" maxlength="120" placeholder="Bank or wallet reference">
+            </label>
+            <label class="field"><span>Upload receipt (JPG, PNG, WebP or PDF · max 2 MB)</span>
+              <input id="receipt-file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required>
+            </label>
+            <button class="button full" type="submit">Submit payment for verification</button>
+            <p class="fine">An administrator will review your receipt. Your account activates only after approval.</p>
+          </form>`;
+        }
+        $("#manual-pay-box").innerHTML = body;
+        if ($("#manual-pay-form")) {
+          $("#manual-pay-form").onsubmit = async (e) => {
+            e.preventDefault();
+            const file = $("#receipt-file").files?.[0];
+            if (!file) return toast("Choose a receipt file");
+            if (file.size > 2 * 1024 * 1024) return toast("Receipt must be 2 MB or smaller");
+            const reader = new FileReader();
+            reader.onload = async () => {
+              try {
+                await api("/payment-submissions", {
+                  payment_reference: e.target.payment_reference.value.trim(),
+                  receipt: { name: file.name, type: file.type, data: reader.result },
+                });
+                toast("Payment submitted for verification");
+                await accountPage();
+              } catch (err) {
+                toast(err.message);
+              }
+            };
+            reader.readAsDataURL(file);
+          };
+        }
+      } catch (err) {
+        $("#manual-pay-box").innerHTML = `<p class="fine">${esc(err.message)}</p>`;
+      }
+    })();
+  }
+
   if ($("#resend"))
     $("#resend").onclick = async () => {
       try {
@@ -957,7 +1033,7 @@ async function authPage(mode, detail) {
         ? "Choose a new password."
         : "Good to see you again.";
   $("#app").innerHTML =
-    `<div class="auth-wrap"><section class="auth-copy"><a class="brand" href="/">TUNEVA<span class="brand-period">.</span></a><span class="eyebrow">YOUR EVERYDAY POTENTIAL</span><h1>A little curiosity.<br>A world of<br><em>possibility.</em></h1><p>Join a community that makes room<br>for your knowledge, language and perspective.</p><div class="auth-proof"><span>BUILT AROUND REAL CONTRIBUTIONS</span><strong>Knowledge has value.<br>Good work deserves recognition.</strong><p>Explore funded tasks, track approved rewards and manage your membership in one clear workspace.</p><div class="auth-proof-rule"><i></i><i></i><i></i></div></div></section><section class="auth-card glass"><h2>${title}</h2><p>${signup ? "Create your account and choose your starting point." : forgot ? "Enter your email to request a password reset link." : reset ? "Use a unique password with at least 12 characters." : "Sign in to your TUNEVA workspace."}</p><form id="auth-form">${signup ? field("Full name", "name", "text", "", 'required autocomplete="name" minlength="2" maxlength="100"') : ""}${!reset ? field("Email address", "email", "email", "", 'required autocomplete="email" maxlength="254"') : ""}${signup ? field("Phone number", "phone", "tel", "", 'required autocomplete="tel" minlength="7" maxlength="24"') : ""}${!forgot ? field("Password", "password", "password", "", 'required minlength="12" maxlength="128" autocomplete="' + (signup || reset ? "new-password" : "current-password") + '"') : ""}${signup ? `<div class="field plan-chooser"><span>Choose your plan</span><button type="button" class="button secondary full" id="plan-toggle" style="margin-top:8px">Select a membership plan</button><div id="plan-options" style="display:none;margin-top:14px;gap:12px;flex-direction:column"><label class="plan-card" style="display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid #e5e0f0;border-radius:14px;cursor:pointer"><input type="radio" name="plan" value="pro" ${detail === "pro" ? "checked" : ""} required style="accent-color:#6d28d9"><div><strong>Pro</strong> · ₦9,000 activation</div></label><label class="plan-card recommended" style="display:flex;align-items:center;gap:12px;padding:14px 16px;border:2px solid #6d28d9;border-radius:14px;cursor:pointer;background:#f8f5ff;position:relative"><input type="radio" name="plan" value="max" ${detail === "max" || !detail ? "checked" : ""} required style="accent-color:#6d28d9"><div><span style="font-size:11px;font-weight:700;color:#6d28d9;text-transform:uppercase;letter-spacing:.04em">Recommended</span><br><strong>Max</strong> · ₦14,000 activation</div></label></div><p class="fine">Membership provides access to eligible funded tasks. Rewards vary by task; completing signup does not generate earnings.</p></div>` : ""}
+    `<div class="auth-wrap"><section class="auth-copy"><a class="brand" href="/">TUNEVA<span class="brand-period">.</span></a><span class="eyebrow">YOUR EVERYDAY POTENTIAL</span><h1>A little curiosity.<br>A world of<br><em>possibility.</em></h1><p>Join a community that makes room<br>for your knowledge, language and perspective.</p><div class="auth-proof"><span>BUILT AROUND REAL CONTRIBUTIONS</span><strong>Knowledge has value.<br>Good work deserves recognition.</strong><p>Explore funded tasks, track approved rewards and manage your membership in one clear workspace.</p><div class="auth-proof-rule"><i></i><i></i><i></i></div></div></section><section class="auth-card glass"><h2>${title}</h2><p>${signup ? "Create your account and choose your starting point." : forgot ? "Enter your email to request a password reset link." : reset ? "Use a unique password with at least 12 characters." : "Sign in to your TUNEVA workspace."}</p><form id="auth-form">${signup ? field("Full name", "name", "text", "", 'required autocomplete="name" minlength="2" maxlength="100"') : ""}${!reset ? field("Email address", "email", "email", "", 'required autocomplete="email" maxlength="254"') : ""}${signup ? field("Phone number", "phone", "tel", "", 'required autocomplete="tel" minlength="7" maxlength="24"') : ""}${signup ? `<label class="field"><span>Country</span><select name="country" id="signup-country" required>${(config.countries || [{code:"NG",name:"Nigeria",currency:"NGN"}]).map(c => `<option value="${esc(c.code)}">${esc(c.name)} (${esc(c.currency)})</option>`).join("")}</select><p class="fine">Your account currency is set by country and cannot be changed later.</p></label>` : ""}${!forgot ? field("Password", "password", "password", "", 'required minlength="12" maxlength="128" autocomplete="' + (signup || reset ? "new-password" : "current-password") + '"') : ""}${signup ? `<div class="field plan-chooser"><span>Choose your plan</span><button type="button" class="button secondary full" id="plan-toggle" style="margin-top:8px">Select a membership plan</button><div id="plan-options" style="display:none;margin-top:14px;gap:12px;flex-direction:column"><label class="plan-card" style="display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid #e5e0f0;border-radius:14px;cursor:pointer"><input type="radio" name="plan" value="pro" ${detail === "pro" ? "checked" : ""} required style="accent-color:#6d28d9"><div><strong>Pro</strong> · ₦9,000 activation</div></label><label class="plan-card recommended" style="display:flex;align-items:center;gap:12px;padding:14px 16px;border:2px solid #6d28d9;border-radius:14px;cursor:pointer;background:#f8f5ff;position:relative"><input type="radio" name="plan" value="max" ${detail === "max" || !detail ? "checked" : ""} required style="accent-color:#6d28d9"><div><span style="font-size:11px;font-weight:700;color:#6d28d9;text-transform:uppercase;letter-spacing:.04em">Recommended</span><br><strong>Max</strong> · ₦14,000 activation</div></label></div><p class="fine">Membership provides access to eligible funded tasks. Rewards vary by task; completing signup does not generate earnings.</p></div>` : ""}
 ${status()}<button type="submit" class="button">${signup ? 'Create account <span class="arrow" aria-hidden="true"></span>' : forgot ? "Send reset link" : reset ? "Update password" : 'Sign in <span class="arrow" aria-hidden="true"></span>'}</button></form><p class="auth-bottom">${signup ? 'Already a member? <a href="#login">Sign in</a>' : forgot || reset ? '<a href="#login">Back to sign in</a>' : 'New here? <a href="#signup">Create an account</a><br><br><a href="#forgot">Forgot your password?</a>'}</p>${config.demo && !signup && !forgot && !reset ? '<div class="demo-accounts">Try the demo · no real payments or money.<br><button data-demo="member">Use member account</button> · <button data-demo="admin">Use admin account</button><br>Password: TunevaDemo2026!</div>' : ""}</section></div>`;
   for (const b of $$("[data-demo]"))
     b.onclick = () => {
@@ -1190,6 +1266,119 @@ async function adminPage(section = "overview") {
           },
           b.dataset.action === "paid",
         );
+
+  } else if (section === "verify-payments") {
+    const st = new URLSearchParams(location.hash.split("?")[1] || "");
+    const status = st.get("status") || "pending";
+    const data = await api("/admin/payment-submissions?status=" + encodeURIComponent(status));
+    const rows = data.submissions || [];
+    root.innerHTML = `<section class="panel glass">
+      <div class="section-title"><div><span class="eyebrow">MANUAL PAYMENTS</span><h2>Payment verification</h2></div>
+        <div class="actions">${["pending","approved","declined"].map(s => `<a class="filter ${status===s?"active":""}" href="#admin/verify-payments?status=${s}">${s}</a>`).join(" ")}</div>
+      </div>
+      <p class="subtle">Approve only after confirming the receipt matches the user and amount. Approval activates the member account.</p>
+      ${rows.length === 0 ? '<p class="subtle">No submissions.</p>' : table(
+        ["Member", "Country", "Plan / amount", "Reference", "Status", "Submitted", "Action"],
+        rows.map(r => [
+          `<strong>${esc(r.name)}</strong><small>${esc(r.email)}</small>`,
+          esc(r.country) + " · " + esc(r.currency),
+          esc((r.plan||"").toUpperCase()) + "<small>" + money(r.amount, r.currency) + "</small>",
+          esc(r.payment_reference || "—"),
+          badge(r.status),
+          date(r.created),
+          r.status === "pending"
+            ? `<div class="actions"><button class="button secondary small" data-view-receipt="${r.id}">Receipt</button>
+               <button class="button small" data-approve="${r.id}">Approve</button>
+               <button class="button secondary small" data-decline="${r.id}">Decline</button></div>`
+            : `<span class="fine">${esc(r.admin_note || "")}</span>`,
+        ]),
+      )}
+    </section>`;
+    for (const b of $$("[data-view-receipt]"))
+      b.onclick = async () => {
+        try {
+          const rec = await api("/admin/payment-submissions/" + b.dataset.viewReceipt + "/receipt");
+          openModal("Payment receipt", `<p class="fine">${esc(rec.name)} · ${esc(rec.type)}</p>${rec.type.startsWith("image/") ? `<img src="${rec.data}" alt="Receipt" style="max-width:100%;border-radius:12px">` : `<a class="button" href="${rec.data}" download="${esc(rec.name)}">Download receipt</a>`}`);
+        } catch (e) { toast(e.message); }
+      };
+    for (const b of $$("[data-approve]"))
+      b.onclick = () => decisionModal("Approve payment", "This will activate the member account.", async (data) => {
+        await api("/admin/payment-submissions/" + b.dataset.approve, { action: "approve", note: data.note });
+        toast("Payment approved — account activated");
+        await adminPage("verify-payments");
+      });
+    for (const b of $$("[data-decline]"))
+      b.onclick = () => decisionModal("Decline payment", "The member will stay inactive and can resubmit.", async (data) => {
+        await api("/admin/payment-submissions/" + b.dataset.decline, { action: "decline", note: data.note });
+        toast("Payment declined");
+        await adminPage("verify-payments");
+      });
+  } else if (section === "countries") {
+    const data = await api("/admin/country-settings");
+    const countries = data.countries || {};
+    root.innerHTML = `<section class="panel glass"><div class="section-title"><span class="eyebrow">CONFIGURATION</span><h2>Countries & payment accounts</h2></div>
+      <p class="subtle">Set official bank details and package prices per country. Prices are stored in minor units (e.g. kobo for NGN, pesewas for GHS). XAF uses whole units.</p>
+      ${Object.values(countries).map(c => `
+        <form class="panel" data-country-form="${c.code}" style="margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:16px">
+          <h3>${esc(c.name)} · ${esc(c.currency)}</h3>
+          <label class="check-field"><input type="checkbox" name="enabled" ${c.enabled !== false ? "checked" : ""}> Country enabled for registration</label>
+          <div class="fields-two">
+            ${field("Pro price (minor units)", "pro", "number", c.prices.pro, 'required min="0" step="1"')}
+            ${field("Max price (minor units)", "max", "number", c.prices.max, 'required min="0" step="1"')}
+          </div>
+          <div class="fields-two">
+            ${field("Max upgrade price", "max_upgrade", "number", c.prices.max_upgrade, 'min="0" step="1"')}
+            ${field("Withdrawal minimum", "withdrawal_min", "number", c.prices.withdrawal_min, 'min="0" step="1"')}
+          </div>
+          ${field("Bank / payment provider", "bank", "text", c.payment.bank || "", 'maxlength="120"')}
+          ${field("Account name", "account_name", "text", c.payment.account_name || "", 'maxlength="120"')}
+          ${field("Account number / identifier", "account_number", "text", c.payment.account_number || "", 'maxlength="80"')}
+          <label class="field"><span>Payment instructions</span><textarea name="instructions" rows="3" maxlength="2000">${esc(c.payment.instructions || "")}</textarea></label>
+          <button class="button" type="submit">Save ${esc(c.code)}</button>
+        </form>`).join("")}
+    </section>`;
+    for (const form of $$("[data-country-form]")) {
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const code = form.dataset.countryForm;
+        const fd = new FormData(form);
+        try {
+          await api("/admin/country-settings", {
+            country: code,
+            enabled: form.querySelector('[name=enabled]').checked,
+            prices: {
+              pro: Number(fd.get("pro")),
+              max: Number(fd.get("max")),
+              max_upgrade: Number(fd.get("max_upgrade")),
+              withdrawal_min: Number(fd.get("withdrawal_min")),
+            },
+            payment: {
+              bank: fd.get("bank"),
+              account_name: fd.get("account_name"),
+              account_number: fd.get("account_number"),
+              instructions: fd.get("instructions"),
+            },
+          });
+          toast(code + " settings saved");
+        } catch (err) { toast(err.message); }
+      };
+    }
+  } else if (section === "subscribers") {
+    const data = await api("/admin/email-subscribers");
+    const t = data.totals || {};
+    root.innerHTML = `<section class="panel glass">
+      <div class="section-title"><span class="eyebrow">EMAIL</span><h2>Email subscribers</h2></div>
+      <div class="overview-metrics">${stat("Total members", t.total || 0, "Registered members", icon("members"))}${stat("Subscribed", t.subscribed || 0, "Can receive marketing", icon("activity"))}${stat("Unsubscribed", t.unsubscribed || 0, "Excluded from broadcasts", icon("activity"))}</div>
+      ${table(["Name", "Email", "Country", "Status", "Joined"],
+        (data.users || []).map(u => [
+          esc(u.name),
+          esc(u.email),
+          esc(u.country || "NG"),
+          u.marketing_opt_in === 0 ? badge("disabled") : badge("active"),
+          date(u.created),
+        ]))}
+      <p class="fine">Unsubscribed users are excluded from marketing broadcasts but still receive transactional emails (verification, payment status, password reset).</p>
+    </section>`;
   } else if (section === "members") {
     const rows = await api("/admin/members");
     root.innerHTML = `<section class="panel glass">${table(
@@ -1770,6 +1959,32 @@ async function render() {
   const hashRoute = (location.hash.slice(1) || defaultRoute).split("?", 1)[0];
   let [page, detail] = hashRoute.split("/");
   try {
+    if (page === "unsubscribe") {
+      const token = detail || "";
+      $("#app").innerHTML = `<div class="auth-wrap"><section class="auth-card glass" style="max-width:420px;margin:0 auto;text-align:center">
+        <h2>Unsubscribe</h2>
+        <p class="subtle">Stop marketing emails from TUNEVA. You will still receive important account messages (verification, payments, security).</p>
+        <button class="button full" id="confirm-unsub">Confirm unsubscribe</button>
+        <p class="error" id="unsub-result" style="margin-top:12px"></p>
+        <p class="fine" style="margin-top:16px"><a class="text-link" href="#login">Back to sign in</a></p>
+      </section></div>`;
+      $("#confirm-unsub").onclick = async () => {
+        try {
+          await api("/email/unsubscribe-token", { token });
+          $("#unsub-result").textContent = "You have been unsubscribed from marketing emails.";
+          $("#confirm-unsub").disabled = true;
+        } catch (e) {
+          try {
+            await api("/email/unsubscribe", {});
+            $("#unsub-result").textContent = "You have been unsubscribed from marketing emails.";
+            $("#confirm-unsub").disabled = true;
+          } catch (e2) {
+            $("#unsub-result").textContent = e.message || e2.message;
+          }
+        }
+      };
+      return;
+    }
     if (["login", "signup", "forgot", "reset", "verify"].includes(page)) {
       // An already signed-in, unverified member must not bypass the
       // verification screen by manually navigating to another auth route.
