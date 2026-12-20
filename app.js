@@ -35,6 +35,12 @@ const date = (value) =>
     year: "numeric",
   });
 const naira = (value) => Math.round(Number(value) * 100);
+const isNigeriaUser = (u = me?.user) => {
+  const c = String(u?.country || "NG").toUpperCase();
+  const cur = String(u?.currency || "").toUpperCase();
+  return c === "NG" || cur === "NGN";
+};
+
 const kinds = {
   quiz: { name: "Answer a Quiz", icon: "✳︎", color: "lilac" },
   language: { name: "Teach Your Language", icon: "Aa", color: "peach" },
@@ -768,7 +774,7 @@ async function accountPage() {
         ? "Manage your plan and account access."
         : "Verify your email and complete your plan payment to unlock your workspace.",
     ) +
-    `<div class="wallet-grid"><section class="panel glass"><div class="row"><h2>${esc(me.user.name)}</h2><span class="avatar">${esc(initials(me.user.name))}</span></div><p class="subtle">${esc(me.user.email)}<br>${esc(me.user.phone)}</p><div class="mini-item"><strong>Email verification</strong>${badge(me.user.verified ? "approved" : "pending")}</div><div class="mini-item"><strong>${esc(config.plans[me.user.plan].name)}</strong>${badge(me.user.active ? "active" : "pending")}</div>${!me.user.verified ? '<button class="button secondary full" id="resend">Resend verification email</button>' : ""}<div class="actions dialog-footer"><button class="button secondary small" id="change-password">Change password</button><button class="button secondary small" id="logout-others">Sign out other devices</button><button class="button secondary small" id="logout">Sign out</button></div></section><section class="panel glass"><span class="eyebrow">YOUR MEMBERSHIP</span><h2>${esc(config.plans[me.user.plan].name)}</h2><p class="plan-price">${money(config.plans[me.user.plan].price)} <small>activation</small></p><p class="subtle">${me.user.active ? "Your membership payment is confirmed. Complete email verification to access tasks if you have not already done so." : "Activate your membership to begin eligible tasks. Payment activates access; task rewards depend on available work and successful completion."}</p>${me.user.active ? (me.user.verified ? '<a class="button" href="#tasks">Explore tasks <span class="arrow" aria-hidden="true"></span></a>' : '<p class="notice">Payment confirmed. Verify your email to unlock your workspace.</p>') : config.demo ? '<button class="button" id="demo-activate">Activate demo plan</button>' : `<div id="manual-pay-box"></div>${config.paymentReady ? `<button class="button" id="pay" ${!me.user.verified ? "disabled" : ""}>${pending ? "Continue Squad payment" : "Pay with Squad"} <span class="arrow" aria-hidden="true"></span></button>` : ""}${!me.user.verified ? '<p class="fine">Verify your email before submitting payment.</p>' : ""}`}${me.user.active && me.user.verified && me.user.plan === "pro" ? `<div class="upgrade-panel" style="margin-top:22px;padding-top:18px;border-top:1px solid var(--line)"><span class="eyebrow">AVAILABLE UPGRADE</span><h3>Upgrade to Max</h3><p class="subtle">One-time upgrade fee: <strong>₦6,000</strong>. Your account automatically becomes Max after Squad confirms payment.</p><button class="button full" id="upgrade-max-account" ${!config.paymentReady ? "disabled" : ""}>${pendingUpgrade ? "Continue Max upgrade payment" : "Upgrade to Max · ₦6,000"}</button>${pendingUpgrade ? `<p class="fine">Pending reference: ${esc(pendingUpgrade.reference)}</p><button id="check-upgrade-payment" class="button secondary small">Check existing upgrade payment</button>` : ""}${!config.paymentReady ? '<p class="fine">Squad payments are temporarily unavailable.</p>' : ""}</div>` : ""}<p class="error" id="payment-message" role="status"></p>${pending ? `<p class="fine">Payment reference: ${esc(pending.reference)}</p><button id="check-payment" class="button secondary small">Check existing payment</button>${(pending.earlierReferences || []).map((ref) => `<p class="fine">Earlier reference: ${esc(ref)}</p><button type="button" class="button secondary small" data-earlier-payment="${esc(ref)}">Check earlier payment</button>`).join("")}` : ""}</section></div>`;
+    `<div class="wallet-grid"><section class="panel glass"><div class="row"><h2>${esc(me.user.name)}</h2><span class="avatar">${esc(initials(me.user.name))}</span></div><p class="subtle">${esc(me.user.email)}<br>${esc(me.user.phone)}</p><div class="mini-item"><strong>Email verification</strong>${badge(me.user.verified ? "approved" : "pending")}</div><div class="mini-item"><strong>${esc(config.plans[me.user.plan].name)}</strong>${badge(me.user.active ? "active" : "pending")}</div>${!me.user.verified ? '<button class="button secondary full" id="resend">Resend verification email</button>' : ""}<div class="actions dialog-footer"><button class="button secondary small" id="change-password">Change password</button><button class="button secondary small" id="logout-others">Sign out other devices</button><button class="button secondary small" id="logout">Sign out</button></div></section><section class="panel glass"><span class="eyebrow">YOUR MEMBERSHIP</span><h2>${esc(config.plans[me.user.plan].name)}</h2><p class="plan-price">${money(config.plans[me.user.plan].price)} <small>activation</small></p><p class="subtle">${me.user.active ? "Your membership payment is confirmed. Complete email verification to access tasks if you have not already done so." : "Activate your membership to begin eligible tasks. Payment activates access; task rewards depend on available work and successful completion."}</p>${me.user.active ? (me.user.verified ? '<a class="button" href="#tasks">Explore tasks <span class="arrow" aria-hidden="true"></span></a>' : '<p class="notice">Payment confirmed. Verify your email to unlock your workspace.</p>') : config.demo ? '<button class="button" id="demo-activate">Activate demo plan</button>' : `${!isNigeriaUser(me.user) ? '<div id="manual-pay-box"></div>' : ""}${config.paymentReady ? `<button class="button" id="pay" ${!me.user.verified ? "disabled" : ""}>${pending ? "Continue Squad payment" : "Pay with Squad"} <span class="arrow" aria-hidden="true"></span></button>` : ""}${!me.user.verified ? '<p class="fine">Verify your email before submitting payment.</p>' : ""}`}${me.user.active && me.user.verified && me.user.plan === "pro" ? `<div class="upgrade-panel" style="margin-top:22px;padding-top:18px;border-top:1px solid var(--line)"><span class="eyebrow">AVAILABLE UPGRADE</span><h3>Upgrade to Max</h3><p class="subtle">One-time upgrade fee: <strong>₦6,000</strong>. Your account automatically becomes Max after Squad confirms payment.</p><button class="button full" id="upgrade-max-account" ${!config.paymentReady ? "disabled" : ""}>${pendingUpgrade ? "Continue Max upgrade payment" : "Upgrade to Max · ₦6,000"}</button>${pendingUpgrade ? `<p class="fine">Pending reference: ${esc(pendingUpgrade.reference)}</p><button id="check-upgrade-payment" class="button secondary small">Check existing upgrade payment</button>` : ""}${!config.paymentReady ? '<p class="fine">Squad payments are temporarily unavailable.</p>' : ""}</div>` : ""}<p class="error" id="payment-message" role="status"></p>${pending ? `<p class="fine">Payment reference: ${esc(pending.reference)}</p><button id="check-payment" class="button secondary small">Check existing payment</button>${(pending.earlierReferences || []).map((ref) => `<p class="fine">Earlier reference: ${esc(ref)}</p><button type="button" class="button secondary small" data-earlier-payment="${esc(ref)}">Check earlier payment</button>`).join("")}` : ""}</section></div>`;
   $("#change-password").onclick = () => {
     openModal(
       "Change your password",
@@ -806,7 +812,8 @@ async function accountPage() {
   };
 
   // Manual bank payment instructions + receipt upload
-  if ($("#manual-pay-box") && me.user.verified && !me.user.active) {
+  // Manual bank payment is for non-Nigeria only. Nigeria uses Squad.
+  if ($("#manual-pay-box") && me.user.verified && !me.user.active && !isNigeriaUser(me.user)) {
     (async () => {
       try {
         const inst = await api("/payment-instructions");
@@ -1958,6 +1965,32 @@ async function render() {
   const hashRoute = (location.hash.slice(1) || defaultRoute).split("?", 1)[0];
   let [page, detail] = hashRoute.split("/");
   try {
+    if (page === "unsubscribe") {
+      const token = detail || "";
+      $("#app").innerHTML = `<div class="auth-wrap"><section class="auth-card glass" style="max-width:420px;margin:0 auto;text-align:center">
+        <h2>Unsubscribe</h2>
+        <p class="subtle">Stop marketing emails from TUNEVA. You will still receive important account messages (verification, payments, security).</p>
+        <button class="button full" id="confirm-unsub">Confirm unsubscribe</button>
+        <p class="error" id="unsub-result" style="margin-top:12px"></p>
+        <p class="fine" style="margin-top:16px"><a class="text-link" href="#login">Back to sign in</a></p>
+      </section></div>`;
+      $("#confirm-unsub").onclick = async () => {
+        try {
+          await api("/email/unsubscribe-token", { token });
+          $("#unsub-result").textContent = "You have been unsubscribed from marketing emails.";
+          $("#confirm-unsub").disabled = true;
+        } catch (e) {
+          try {
+            await api("/email/unsubscribe", {});
+            $("#unsub-result").textContent = "You have been unsubscribed from marketing emails.";
+            $("#confirm-unsub").disabled = true;
+          } catch (e2) {
+            $("#unsub-result").textContent = e.message || e2.message;
+          }
+        }
+      };
+      return;
+    }
     if (["login", "signup", "forgot", "reset", "verify"].includes(page)) {
       // An already signed-in, unverified member must not bypass the
       // verification screen by manually navigating to another auth route.
