@@ -1565,7 +1565,7 @@ async function adminPage(section = "overview") {
                 <input id="broadcast-image" type="file" accept="image/jpeg,image/png,image/webp">
                 <div id="broadcast-image-preview" class="fine" aria-live="polite" style="margin-top:10px"></div>
               </div>
-              <p class="fine">Your photo will be included as a downloadable attachment. A simple branded HTML wrapper is applied automatically.</p>
+              <p class="fine">Your photo is shown in the email body and also attached. Recipients see a “Photo attached” note if the image is still loading.</p>
               <div id="broadcast-status"></div>
               <button class="button" type="submit">Send broadcast</button>
             </form>
