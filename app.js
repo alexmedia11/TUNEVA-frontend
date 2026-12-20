@@ -698,7 +698,7 @@ function showSquadPaymentNotice(onContinue) {
     </div>
     <div class="actions dialog-footer" style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end">
       <button type="button" class="button secondary" id="squad-payment-cancel">Cancel Payment</button>
-      <button type="button" class="button" id="squad-payment-continue">Continue to Squad</button>
+      <button type="button" class="button" id="squad-payment-continue">Proceed to pay</button>
     </div>`;
   $("#modal-content").innerHTML = html;
   const closeBtn = $(".close", modal);
