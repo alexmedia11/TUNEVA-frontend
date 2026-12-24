@@ -1565,7 +1565,7 @@ async function adminPage(section = "overview") {
                 <input id="broadcast-image" type="file" accept="image/jpeg,image/png,image/webp">
                 <div id="broadcast-image-preview" class="fine" aria-live="polite" style="margin-top:10px"></div>
               </div>
-              <p class="fine">Your photo is shown in the email body and also attached. Recipients see a “Photo attached” note if the image is still loading.</p>
+              <p class="fine">Attached photos appear as real file attachments (paperclip in Gmail). Images linked in the message body stay inline with a View image link.</p>
               <div id="broadcast-status"></div>
               <button class="button" type="submit">Send broadcast</button>
             </form>
